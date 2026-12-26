@@ -1,107 +1,77 @@
-# 🚗 Auckland Regional Operations & Traffic Volume Dashboard
+# Auckland Traffic Counts Dashboard (Power BI)
 
-## 📌 Executive Summary
-The **Auckland Regional Operations & Traffic Volume Dashboard** is an interactive, executive-grade Power BI analytics application built to help traffic engineers, urban planners, and regional council decision-makers monitor, analyze, and optimize traffic performance across the Auckland road network.
+A one-page Power BI technique project - field parameters, tooltip page,
+bubble map, cards - built on Auckland road-segment traffic counts. It is not
+an operational traffic system, it is not real-time, and it contains no
+capacity, speed or congestion data.
 
-Featuring dynamic Field Parameter metric controls, interactive spatial mapping, custom DAX metrics, and a dark-mode UI, this dashboard converts millions of raw traffic observation records into clear, actionable transportation insights.
+> **How this was built:** with AI assistance (Gemini), then audited line by line against the code and data. Claims below describe what the current code actually does, including its limitations.
 
-## 📸 Dashboard Screenshots
+## Data
 
-### 1. Default Overview View
-![Dashboard Page Overview](Image/Dashboard_Page.png)
+- `Average_Daily_Traffic_Counts.csv`: **13,835 rows x 24 columns** (not
+  "millions of records"). One row is one road-segment count record: the latest
+  count for that segment. The source is not cited in the repo; the column
+  structure is characteristic of Auckland Council / Auckland Transport open
+  GIS data - cite the exact source and licence on the next refresh.
+- `adt` is average daily traffic for the segment (vehicles/day). Mean approx
+  5,784, median 1,867 (right-skewed). `peaktraffic` is peak-hour vehicles
+  (mean approx 534.5; 22.6% of rows blank).
+- The `pc*` columns are vehicle-mix **percentages** summing to 100;
+  `pcheavy` (medium + heavy commercial + bus) has median 5%, mean approx
+  6.35%. This matters - see the corrected heavy-vehicle share below.
+- `count_date` spans 1969 to 2026 (median count year approx 2021): each
+  segment was counted once, in different years. This is **not a time series**;
+  the date slider shows survey vintage (which segments were counted when),
+  not traffic trend.
+- Coordinates are NZTM (metres), not latitude/longitude, and are not used by
+  the current map (see flaws). The PBIX embeds 13,850 rows, 15 more than the
+  repo CSV, so a refresh from the CSV will change numbers slightly. Power
+  Query also points at a hard-coded local file path; repoint it (ideally via
+  a parameter) before refreshing.
 
-### 2. Interactive Parameter Selection
-![Dashboard Page with Parameter Selected](Image/Dashboard%20Page%20with%20Parameter%20selected.png)
+## What the report does
 
----
+Four field-parameter tiles (Total Traffic Volume / Average Daily Traffic /
+Heavy Traffic Ratio / Avg Peak Traffic) swap the measure in the bar chart via
+a disconnected parameter table using `NAMEOF`. Plus KPI cards, a bubble map,
+a date-range slider, a Reset (clear slicers) button and a hidden tooltip page.
+The model is one flat table plus the parameter table - no star schema.
 
-## 🎯 Problem Statement & Challenges
+## Known flaws - read before quoting numbers
 
-Managing complex urban road networks requires instant access to corridor performance metrics, heavy vehicle distribution, and peak-hour traffic bottlenecks. However, regional transport authorities often encounter three major operational bottlenecks:
+1. **Heavy Traffic Ratio in the PBIX is wrong.** It computes
+   `SUM(pcheavy) / SUM(adt)`, treating a percentage as a vehicle count, and
+   displays about **0.10%**. The ADT-weighted heavy share is about **6.2%**.
+   Corrected DAX is in `docs/corrected-measures.dax`; the PBIX binary has not
+   been edited.
+2. **"Total Traffic Volume = 79M" is a sum of segment ADTs**, not vehicles:
+   the same vehicle is counted on every segment it drives, across count years
+   1969-2026. Label it "sum of segment ADT" or replace it with median ADT /
+   count of high-volume segments (measures provided).
+3. **The bar chart Top 10 is fixed by average peak traffic** and does not
+   re-rank when the field parameter changes; roads whose segments lack peak
+   data (including State Highway 1 segments) never enter it. With no tile
+   selected, all four measures plot on one axis.
+4. **The map geocodes road-name text** (`road_name & ", Auckland, New
+   Zealand"`), so ambiguous names land in other cities (bubbles appear over
+   Wellington/Christchurch/Dunedin in the screenshots). The exact NZTM
+   coordinates in the data should be converted to latitude/longitude and
+   plotted per segment instead.
+5. `Congestion_Tier` is really a **volume tier** (ADT thresholds 10,000 /
+   20,000) - congestion needs volume versus capacity, which the data does not
+   have. Blank-ADT segments fall through to "Low Volume"; they should be
+   "Unknown". The tooltip's `MIN(Congestion_Tier)` returns the alphabetically
+   first tier among a road's segments, which mislabels mixed roads.
 
-1. **Information Overload & Static Views:** Raw transport counts contain massive volumes of time-series observations mapped across thousands of geographic nodes. Traditional reporting tools force users to navigate through multiple static pages to evaluate different key performance indicators (KPIs).
-2. **Lack of Integrated Geospatial Context:** Tabular and standard bar charts fail to communicate spatial relationships, making it difficult to visualize how traffic density correlates with specific geographical corridors across New Zealand's transport network.
-3. **Complex Metric Comparison:** Comparing baseline volume (**Total Volume**) alongside rate indicators (**Heavy Traffic Ratio**) and capacity limits (**Peak Hour Traffic**) usually requires duplicate visuals that clutter executive reporting layouts.
+## How to open
 
----
-
-This Power BI analytics solution addresses these challenges through an intuitive single-page executive view:
-
-* **Dynamic Metric Switching (Field Parameters):** Enables users to toggle the primary analytical visualizations across four core operational metrics dynamically within a single visual container:
-  * 📊 **Total Traffic Volume:** Net traffic volume across selected timeframes.
-  * 🚘 **Average Daily Traffic (ADT):** Normalized daily traffic flow per corridor.
-  * 🚛 **Heavy Traffic Ratio:** Proportional analysis of heavy vehicles impacting road wear and freight movement.
-  * ⏱️ **Average Peak Traffic:** Hourly volume spikes during peak congestion windows.
-* **Geospatial Intelligence:** Maps traffic density directly onto an interactive map using geographic coordinates, providing instant spatial awareness across Auckland's road locations.
-* **Corridor Rank-Ordering:** Automatically ranks key arterial corridors (e.g., *Lincoln Road*, *South Eastern Highway*, *Dominion Road*) dynamically based on whichever metric parameter is active.
-* **Streamlined User Experience:** Features custom report-page tooltips, date slider controls, single-select parameters, and a dedicated native **Reset All Slicers** button for effortless exploration.
-
----
-
-## 🛠️ Data Architecture & Tech Stack
-
-| Component | Technology | Role & Purpose |
-| :--- | :--- | :--- |
-| **Business Intelligence** | Power BI Desktop | Core visualization, UI architecture, and dashboard rendering |
-| **Data Engine & DAX** | DAX Expressions | Dynamic parameter switching, ratio calculations, and custom measure logic |
-| **Geospatial Mapping** | Bing Maps Integration | Spatial mapping of Auckland road nodes using spatial coordinates |
-| **UI & UX Design** | Custom Dark Theme | High-contrast visual structure tailored for monitoring centers and executive presentations |
-
----
-
-## 📐 Key DAX Measures & Parameters
-
-### 1. Heavy Traffic Ratio Measure
-Calculates the proportion of heavy vehicles (freight, trucks, buses) relative to overall traffic volume:
-```dax
-Heavy_Traffic_Ratio = 
-DIVIDE(
-    SUM('Average_Daily_Traffic_Counts'[pcheavy]),
-    SUM('Average_Daily_Traffic_Counts'[Total Traffic Volume]),
-    0
-)
-```
-
-### 2. Average Daily Traffic (ADT) Measure
-Calculates the average daily volume across the filtered context:
-```dax
-Average Daily Traffic = 
-AVERAGE('Average_Daily_Traffic_Counts'[adt])
-```
-
-### 3. Dynamic Field Parameter Table
-Drives the 4-tile UI slicer grid that dynamically updates the bar chart axes and visual legends:
-```dax
-Parameter = {
-    ("Total Traffic Volume", NAMEOF('Average_Daily_Traffic_Counts'[Total Traffic Volume]), 0),
-    ("Average Daily Traffic", NAMEOF('Average_Daily_Traffic_Counts'[Average Daily Traffic]), 1),
-    ("Heavy Traffic Ratio", NAMEOF('Average_Daily_Traffic_Counts'[Heavy_Traffic_Ratio]), 2),
-    ("Avg Peak Traffic", NAMEOF('Average_Daily_Traffic_Counts'[Avg_Peak_Traffic]), 3)
-}
-```
-
----
-
-## 🔮 Future Enhancements
-* **Machine Learning Forensics:** Incorporate predictive DAX forecasting to predict peak-hour traffic over 12-month horizons.
-* **Real-time Incident Layering:** Integrate real-time weather and crash incident feeds to correlate volume spikes with road incidents.
-* **Congestion Tier Segmentation:** Add dynamic categorization to flag corridors exceeding 85% capacity limits.
-
----
-
-## 🚀 Getting Started & Setup
-
-1. **Clone the Repository:**
-   ```bash
-   git clone https://github.com/Satnam-Singh-Analyst/auckland-traffic-dashboard.git
-   ```
-2. **Open in Power BI:** Open the `.pbix` file using **Power BI Desktop** (2024 version or later).
-3. **Data Source Settings:** If prompted, re-point the dataset path to the included `Average_Daily_Traffic_Counts` source files.
-4. **Interact:** Click any of the 4 metric parameter tiles in the top grid to slice the visuals dynamically, or use the **Reset** button in the upper right to restore default views.
+Open the `.pbix` in Power BI Desktop (2024 or later), repoint the data source
+to `Average_Daily_Traffic_Counts.csv`, apply `docs/corrected-measures.dax`,
+set a default field-parameter selection, and only then quote numbers.
 
 ## Author
 
-* **Satnam Singh**
-* Master of Arts (Economics) Candidate — Massey University
-* **GitHub:** [@Satnam-Singh-Analyst](https://github.com/Satnam-Singh-Analyst)
-* **LinkedIn:** [Satnam Singh](https://linkedin.com/in/satnam-singh-3b124a230)
+Satnam Singh - economist and data analyst. Incoming Master of Arts in
+Economics candidate, Massey University (Auckland/Albany), starting February
+2027. GitHub: [@Satnam-Singh-Analyst](https://github.com/Satnam-Singh-Analyst)

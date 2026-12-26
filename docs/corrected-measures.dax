@@ -1,0 +1,86 @@
+// ============================================================================
+// Auckland traffic dashboard - corrected DAX + Power BI Desktop fix list
+// IMPORTANT: the .pbix binary has NOT been edited. Apply in Power BI Desktop.
+//
+// DESKTOP FIX LIST
+// 1. Replace Heavy_Traffic_Ratio with the corrected measure below (pcheavy is
+//    a percentage; displayed 0.10% should be about 6.2% ADT-weighted).
+// 2. Relabel/replace the "Total Traffic Volume = 79M" card: it is a sum of
+//    segment ADTs, not vehicles. Use Median ADT / High-Volume Segments.
+// 3. Bar chart TopN is fixed by Avg_Peak_Traffic and does not follow the
+//    field parameter. Either label it as a fixed cohort or implement a
+//    ranking measure (RANKX over ALLSELECTED road names using the selected
+//    measure) - TopN filters do not follow field parameters automatically.
+// 4. Set a default single field-parameter selection (saved slicer state or
+//    bookmark) so four measures do not plot on one axis.
+// 5. Map: convert NZTMX/NZTMY to latitude/longitude (Power Query/Python) and
+//    plot coordinates per segment; stop geocoding road-name text.
+// 6. Date slider: label as count-survey vintage, or restrict to recent counts
+//    (e.g. 2020+) / replace with a count-recency data-quality view.
+// 7. Parameterise the Power Query source path (currently a hard-coded local
+//    path), cite the data source/licence, and refresh so the embedded data
+//    matches the repo CSV (13,850 vs 13,835 rows).
+// ============================================================================
+
+// CORRECTED heavy-vehicle share. Numerator: heavy vehicles per segment
+// (adt x pcheavy/100). Denominator restricted to segments that reported a
+// vehicle mix, so blanks do not dilute the ratio. Format as percent.
+// Expected value on the committed data: about 6.2%.
+Heavy Traffic Ratio (corrected) =
+DIVIDE (
+    SUMX (
+        'Average_Daily_Traffic_Counts',
+        'Average_Daily_Traffic_Counts'[adt]
+            * 'Average_Daily_Traffic_Counts'[pcheavy] / 100
+    ),
+    SUMX (
+        FILTER (
+            'Average_Daily_Traffic_Counts',
+            NOT ISBLANK ( 'Average_Daily_Traffic_Counts'[pcheavy] )
+        ),
+        'Average_Daily_Traffic_Counts'[adt]
+    )
+)
+
+// Honest replacements for the sum-of-ADT card.
+Median ADT (per segment) =
+MEDIAN ( 'Average_Daily_Traffic_Counts'[adt] )
+
+Mean ADT (per segment) =
+AVERAGE ( 'Average_Daily_Traffic_Counts'[adt] )
+
+Segment Count =
+COUNTROWS ( 'Average_Daily_Traffic_Counts' )
+
+High-Volume Segments (ADT >= 20000) =
+CALCULATE (
+    COUNTROWS ( 'Average_Daily_Traffic_Counts' ),
+    'Average_Daily_Traffic_Counts'[adt] >= 20000
+)
+
+Avg Peak Traffic =
+AVERAGE ( 'Average_Daily_Traffic_Counts'[peaktraffic] )
+
+// Calculated column replacement: volume tier (not congestion - no capacity
+// data), with blanks labelled Unknown instead of Low.
+Volume_Tier =
+SWITCH (
+    TRUE (),
+    ISBLANK ( 'Average_Daily_Traffic_Counts'[adt] ), "Unknown",
+    'Average_Daily_Traffic_Counts'[adt] >= 20000, "High Volume",
+    'Average_Daily_Traffic_Counts'[adt] >= 10000, "Moderate Volume",
+    "Low Volume"
+)
+
+// Tooltip replacement for MIN(Congestion_Tier): tier of the busiest segment
+// in the current filter context (e.g. one road name).
+Busiest Segment Volume Tier =
+VAR MaxADT = MAX ( 'Average_Daily_Traffic_Counts'[adt] )
+RETURN
+    SWITCH (
+        TRUE (),
+        ISBLANK ( MaxADT ), "Unknown",
+        MaxADT >= 20000, "High Volume",
+        MaxADT >= 10000, "Moderate Volume",
+        "Low Volume"
+    )
